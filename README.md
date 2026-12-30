@@ -4,6 +4,10 @@
 
 A League of Legends companion for Windows. It follows the client from queue to post-game: picks and bans, runes and builds, a live view of the match, and a review that shows what to fix. The interface is in English and Bulgarian.
 
+## 💙 100% free, no ads
+
+**No ads, no paid version, no tracking, and no extra junk loading your PC while you play. Made for people who love the game.**
+
 ![Champion select in Draftly](docs/screenshots/draft-en.webp)
 
 # 🕵️ Smurf detector
