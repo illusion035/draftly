@@ -6,6 +6,19 @@ A League of Legends companion for Windows. It follows the client from queue to p
 
 ![Champion select in Draftly](docs/screenshots/draft-en.webp)
 
+# 🕵️ Smurf detector
+
+**Is the enemy mid really Gold? Draftly checks everyone in your match and tells you who looks like a smurf.**
+
+<img src="docs/screenshots/smurf-en.webp" alt="Smurf detector showing 95% for an enemy Zed, with the reasons" width="760">
+
+- **A percentage for every player** on both teams, live during the match and again in the review after it.
+- **The reasons, not just a number:** account level, wins and KDA over the last 20 games, how many of those games they crushed, and a rank that is too high for a new account.
+- **How to beat them:** when an enemy is likely a smurf, you get a short tip for your role.
+- **Fewer false alarms:** a good player on an old account scores much lower, and you also see what speaks against it.
+
+It is an estimate, not proof, so it never shows more than 99%. Players who hide their name can't be checked.
+
 # ⭐ Like Draftly? Leave a star!
 
 **If you enjoy the app and want me to keep making updates, star this repository.**
