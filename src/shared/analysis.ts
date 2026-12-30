@@ -57,6 +57,15 @@ export function judgeLane(role: Role, goldDiff: number, xpDiff: number): { point
   return { points, level, winner: level === 0 ? null : points > 0 ? 100 : 200 }
 }
 
+/** The team whose player was behind at 14 minutes and still finished ahead of the role opponent, in gold and in score. */
+export function turnedBy(m: Pick<MatchAnalysis, 'players'>, l: LaneResult): 100 | 200 | null {
+  if (!l.winner) return null
+  const blue = m.players.find((p) => p.pid === l.blue), red = m.players.find((p) => p.pid === l.red)
+  if (!blue || !red) return null
+  const [late, early] = l.winner === 100 ? [red, blue] : [blue, red]
+  return late.gold >= early.gold * 1.03 && late.score > early.score ? late.team as 100 | 200 : null
+}
+
 const DAMAGE_NORM: Record<Role, number> = { top: 0.23, jungle: 0.18, mid: 0.25, adc: 0.26, support: 0.1 }
 const VISION_NORM: Record<Role, number> = { top: 0.8, jungle: 1.1, mid: 0.9, adc: 0.8, support: 2.4 }
 type Part = 'kda' | 'kp' | 'damage' | 'economy' | 'vision' | 'objectives' | 'survival'
@@ -182,8 +191,13 @@ export function matchTips(m: MatchAnalysis): Tip[] {
   const lane = m.lanes.find((l) => l.role === me.role)
   if (lane && lane.level >= 1) {
     const facts = tr(`${signed(lane.goldDiff * side)} злато и ${signed(lane.csDiff * side)} CS в ${lane.minute}-ата минута.`, `${signed(lane.goldDiff * side)} gold and ${signed(lane.csDiff * side)} CS at ${lane.minute} minutes.`)
-    if (lane.winner === me.team) good(lane.level >= 2 ? tr('Гапна опонента си', 'You gapped your opponent') : tr('Спечели лейна', 'You won lane'), facts)
-    else bad(lane.level >= 2 ? tr('Опонентът те гапна', 'Your opponent gapped you') : tr('Изгуби лейна', 'You lost lane'), facts, me.role === 'jungle' ? tr('Прави пълен clear и gank-вай само лейн, който е готов.', 'Do a full clear and gank only lanes that are ready.') : tr('Щом изостанеш, спри размените, дръж вълната до кулата си и чакай джънглъра.', 'Once behind, stop trading, keep the wave at your tower and wait for your jungler.'))
+    const turned = opp ? turnedBy(m, lane) : null
+    const end = opp ? tr(`Накрая: ${signed(me.gold - opp.gold)} злато и ${signed(me.cs - opp.cs)} CS.`, `At the end: ${signed(me.gold - opp.gold)} gold and ${signed(me.cs - opp.cs)} CS.`) : ''
+    const jungle = me.role === 'jungle'
+    if (turned === me.team) good(tr('Обърна опонента си', 'You came back against your opponent'), `${facts} ${end}`)
+    else if (turned) bad(tr('Опонентът те обърна', 'Your opponent came back'), `${facts} ${end}`, tr('С ранна преднина вземай кули и дракони, преди опонентът ти да си навакса.', 'With an early lead take towers and dragons before your opponent catches up.'))
+    else if (lane.winner === me.team) good(lane.level >= 2 ? tr('Гапна опонента си', 'You gapped your opponent') : jungle ? tr('По-силно начало', 'Stronger start') : tr('Спечели лейна', 'You won lane'), facts)
+    else bad(lane.level >= 2 ? tr('Опонентът те гапна', 'Your opponent gapped you') : jungle ? tr('По-слабо начало', 'Weaker start') : tr('Изгуби лейна', 'You lost lane'), facts, jungle ? tr('Прави пълен clear и gank-вай само лейн, който е готов.', 'Do a full clear and gank only lanes that are ready.') : tr('Щом изостанеш, спри размените, дръж вълната до кулата си и чакай джънглъра.', 'Once behind, stop trading, keep the wave at your tower and wait for your jungler.'))
   }
   if (opp?.at10 && opp.at14 && me.at10 && me.at14) {
     const at10 = me.at10.gold - opp.at10.gold

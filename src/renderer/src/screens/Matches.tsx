@@ -1,7 +1,7 @@
 import { tr } from '../../../shared/i18n'
 import { createContext, useContext, useId, useMemo, useState } from 'react'
 import { ThumbsDown, ThumbsUp } from 'lucide-react'
-import { matchTips } from '../../../shared/analysis'
+import { matchTips, turnedBy } from '../../../shared/analysis'
 import { afterLine } from '../../../shared/coach'
 import type { SmurfReport } from '../../../shared/smurf'
 import type { LaneResult, MatchAnalysis, Player, Tip } from '../../../shared/types'
@@ -53,9 +53,12 @@ function laneWord(m: MatchAnalysis): { text: string; cls: string } | null {
   const me = mine(m)
   const lane = m.lanes.find((l) => l.role === me.role)
   if (!lane) return null
-  if (!lane.winner) return { text: tr('равен лейн', 'even lane'), cls: '' }
+  const jungle = me.role === 'jungle'
+  if (!lane.winner) return { text: jungle ? tr('равно начало', 'even start') : tr('равен лейн', 'even lane'), cls: '' }
+  const turned = turnedBy(m, lane)
+  if (turned) return turned === me.team ? { text: tr('обърна го', 'came back'), cls: 't-pos' } : { text: tr('обърна те', 'lost the lead'), cls: 't-neg' }
   const won = lane.winner === me.team
-  return { text: lane.level >= 2 ? (won ? tr('гапна го', 'gapped them') : tr('гапнат си', 'got gapped')) : won ? tr('спечелен лейн', 'won lane') : tr('изгубен лейн', 'lost lane'), cls: won ? 't-pos' : 't-neg' }
+  return { text: lane.level >= 2 ? (won ? tr('гапна го', 'gapped them') : tr('гапнат си', 'got gapped')) : jungle ? (won ? tr('силно начало', 'strong start') : tr('слабо начало', 'weak start')) : won ? tr('спечелен лейн', 'won lane') : tr('изгубен лейн', 'lost lane'), cls: won ? 't-pos' : 't-neg' }
 }
 
 function Row({ m, active, onClick }: { m: MatchAnalysis; active: boolean; onClick: () => void }) {
@@ -103,7 +106,7 @@ function Detail({ m, tab, setTab }: { m: MatchAnalysis; tab: Tab; setTab: (t: Ta
           <Panel title={tr('Какво да поправиш', 'What to fix')}><Tips list={tips.filter((t) => t.kind === 'bad')} none={tr('Няма какво да ти кажа. Чиста игра.', 'Nothing to point out. Clean game.')} /></Panel>
         </div>}
         <MatchDeathsPanel m={m} />
-        {m.lanes.length > 0 && <Panel title={tr('Кой кого гапна', 'Who gapped who')} aside={<span className="muted">{tr(`състояние в ${m.lanes[0].minute}-ата минута`, `state at ${m.lanes[0].minute} minutes`)}</span>}>
+        {m.lanes.length > 0 && <Panel title={tr('Кой кого гапна', 'Who gapped who')} aside={<span className="muted">{tr(`в ${m.lanes[0].minute}-ата минута и накрая`, `at ${m.lanes[0].minute} minutes and at the end`)}</span>}>
           <div className="lanes">{m.lanes.map((l) => <Lane key={l.role} m={m} l={l} matchup={teams?.lanes.find((x) => x.role === l.role)} />)}</div>
         </Panel>}
       </>}
@@ -219,23 +222,27 @@ function Lane({ m, l, matchup }: { m: MatchAnalysis; l: LaneResult; matchup?: La
   const loser = points > 0 ? right : left
   const verb = winner.pid === you ? ['', tr('водиш на', 'beat'), tr('гапна', 'gapped'), tr('размаза', 'smashed')] : ['', tr('води на', 'beat'), tr('гапна', 'gapped'), tr('размаза', 'smashed')]
   const loserName = loser.pid === you ? tr('теб', 'you') : name(loser)
-  const verdict = l.level === 0 ? tr('Равен лейн', 'Even lane') : `${name(winner)} ${verb[l.level]} ${l.level === 1 && loser.pid === you ? tr('теб', 'you') : loserName}`
+  // Behind at 14 minutes but ahead at the end: the early state alone would call the wrong player the loser.
+  const turned = turnedBy(m, l) !== null
+  const comeback = loser.pid === you ? tr(`Ти обърна ${name(winner)}`, `You came back against ${name(winner)}`) : winner.pid === you ? tr(`${name(loser)} те обърна`, `${name(loser)} came back against you`) : tr(`${name(loser)} обърна ${name(winner)}`, `${name(loser)} came back against ${name(winner)}`)
+  const verdict = turned ? comeback : l.level === 0 ? l.role === 'jungle' ? tr('Равно начало', 'Even start') : tr('Равен лейн', 'Even lane') : `${name(winner)} ${verb[l.level]} ${l.level === 1 && loser.pid === you ? tr('теб', 'you') : loserName}`
   const rate = matchup?.winRate ?? null
   // The lane was won by the side that statistics gave less.
-  const against = rate !== null && l.level > 0 && (points > 0 ? rate <= 0.485 : rate >= 0.515)
+  const against = !turned && rate !== null && l.level > 0 && (points > 0 ? rate <= 0.485 : rate >= 0.515)
   const w = Math.min(50, (Math.abs(points) / 5000) * 50)
-  const cls = l.level === 0 ? 'mid' : points > 0 ? 'pos' : 'neg'
+  const cls = l.level === 0 || turned ? 'mid' : points > 0 ? 'pos' : 'neg'
   return (
     <div className={'lane' + (me.role === l.role ? ' me' : '')}>
       <span className="lane-role">{ROLE_NAME[l.role]}</span>
-      <ChampButton id={left.championId} role={l.role} size={44} dim={l.level >= 2 && points < 0} />
+      <ChampButton id={left.championId} role={l.role} size={44} dim={!turned && l.level >= 2 && points < 0} />
       <div className="lane-mid">
         <b className={l.level === 0 ? 'muted' : ''}>{verdict}{against && tr(' въпреки контра пика', ' despite the counter pick')}</b>
         <span className="tug" aria-hidden="true"><i className={cls} style={{ width: `${w}%`, [points >= 0 ? 'left' : 'right']: '50%' }} /></span>
-        <small>{signed(l.goldDiff * side)} {tr('злато', 'gold')} · {signed(l.csDiff * side)} CS · {signed(l.xpDiff * side)} XP{rate !== null && ` · ${tr('по герои', 'by champions')} ${pct(rate, 1)}`}</small>
-        {you > 0 && me.role === l.role && l.level > 0 && points < 0 && <small className="next-time">{tr('Следващия път срещу него:', 'Next time against it:')} <CounterIcons id={right.championId} role={l.role} count={4} /></small>}
+        <small>{tr(`${l.minute} мин:`, `${l.minute} min:`)} {signed(l.goldDiff * side)} {tr('злато', 'gold')} · {signed(l.csDiff * side)} CS · {signed(l.xpDiff * side)} XP{rate !== null && ` · ${tr('по герои', 'by champions')} ${pct(rate, 1)}`}</small>
+        <small className={turned ? 'lane-end' : ''}>{tr('накрая:', 'end:')} {signed(left.gold - right.gold)} {tr('злато', 'gold')} · {signed(left.cs - right.cs)} CS</small>
+        {you > 0 && me.role === l.role && l.level > 0 && points < 0 && !turned && <small className="next-time">{tr('Следващия път срещу него:', 'Next time against it:')} <CounterIcons id={right.championId} role={l.role} count={4} /></small>}
       </div>
-      <ChampButton id={right.championId} role={l.role} size={44} dim={l.level >= 2 && points > 0} />
+      <ChampButton id={right.championId} role={l.role} size={44} dim={!turned && l.level >= 2 && points > 0} />
     </div>
   )
 }

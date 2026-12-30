@@ -1,7 +1,7 @@
 import { opggName } from '../src/main/opgg'
 import { expect, test } from 'vitest'
 import { parseCompact } from '../src/main/opgg'
-import { analyzeMatch, matchTips, judgeLane } from '../src/shared/analysis'
+import { analyzeMatch, matchTips, judgeLane, turnedBy } from '../src/shared/analysis'
 import { guessRoles, rankRunes, suggestBans, suggestPicks, type Meta } from '../src/shared/draft-logic'
 import { buildInsights } from '../src/shared/insights'
 import { ROLES } from '../src/shared/types'
@@ -113,4 +113,16 @@ test('rune ranking ignores lucky small samples and broken pages', () => {
 test('champion names are spelled the way the statistics expect', () => {
   expect(['Lee Sin', "Kha'Zix", 'Dr. Mundo', 'Nunu & Willump', 'Renata Glasc', 'Wukong', 'Ahri'].map(opggName))
     .toEqual(['LEE_SIN', 'KHAZIX', 'DR_MUNDO', 'NUNU', 'RENATA', 'WUKONG', 'AHRI'])
+})
+
+test('a player who was behind at 14 minutes but finished ahead is not the loser', () => {
+  // Real numbers: Lillia against Lee Sin.
+  const p = (pid: number, team: 100 | 200, gold: number, score: number) => ({ pid, team, gold, score }) as any
+  const lane = { role: 'jungle', blue: 2, red: 7, minute: 14, goldDiff: -1247, xpDiff: -72, csDiff: 8, points: -1518, level: 1, winner: 200 } as const
+  const turned = (blue: [number, number], red: [number, number]) => turnedBy({ players: [p(2, 100, ...blue), p(7, 200, ...red)] }, lane)
+  expect(turned([13226, 7.3], [12367, 6.5])).toBe(100)
+  expect(turned([12400, 7.3], [12367, 6.5])).toBeNull()
+  expect(turned([13226, 6], [12367, 6.5])).toBeNull()
+  expect(turnedBy({ players: [p(2, 100, 1, 1), p(7, 200, 2, 2)] }, { ...lane, winner: 100 })).toBe(200)
+  expect(turnedBy({ players: [p(2, 100, 1, 1), p(7, 200, 2, 2)] }, { ...lane, level: 0, winner: null })).toBeNull()
 })

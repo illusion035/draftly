@@ -1,3 +1,4 @@
+import { turnedBy } from './analysis'
 import { tr, locale, type Pair } from './i18n'
 import type { ChampionLine, Insights } from './insights'
 import { MIN_GAMES } from './insights'
@@ -88,12 +89,14 @@ export function afterLine(m: MatchAnalysis, name: (id: number) => string, smurfs
   const p = mine(m)
   const o = rival(m, p)
   const lane = m.lanes.find((l) => l.role === p.role)
-  const wonLane = !!lane?.winner && lane.winner === p.team
+  const turned = lane ? turnedBy(m, lane) : null
+  const wonLane = !!lane?.winner && lane.winner === p.team && !turned
   const enemySmurf = smurfs.find((s) => s.team !== p.team)
   if (m.remake) return tr('Римейк. Не се брои.', 'Remake. It doesn\'t count.')
   if (m.win && enemySmurf) return tr(`Победихте отбор с вероятен смърф на ${name(enemySmurf.championId)}. Това е победа с гръб.`, `You beat a team with a likely smurf on ${name(enemySmurf.championId)}. That's a win to be proud of.`)
   if (m.win && p.badge === 'MVP') return tr('Ти си MVP, най-добрият в победилия отбор. Носи ги и в следващия.', 'You are the MVP, the best on the winning team. Carry the next one too.')
   if (m.win && wonLane && lane!.level >= 2 && o) return tr(`${name(o.championId)} ще те сънува тази нощ.`, `${name(o.championId)} will see you in their dreams tonight.`)
+  if (m.win && turned === p.team && o) return tr(`Започна зад ${name(o.championId)}, но го обърна. Така се печели.`, `You started behind ${name(o.championId)} and came back. That's how you win.`)
   if (m.win) return tr('Победата си е победа. Продължавай в същия дух.', 'A win is a win. Keep it up.')
   if (enemySmurf && enemySmurf.pid === o?.pid) return tr(`Срещу теб беше вероятен смърф. Това не е честен лейн, не се обвинявай за него.`, `You were against a likely smurf. That's not a fair lane, don't blame yourself for it.`)
   if (enemySmurf) return tr(`Във вражеския отбор имаше вероятен смърф на ${name(enemySmurf.championId)}. Главата горе.`, `The enemy team had a likely smurf on ${name(enemySmurf.championId)}. Chin up.`)
